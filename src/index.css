@@ -719,10 +719,10 @@ button { -webkit-tap-highlight-color:transparent; }
     text-align:left;
     gap:7px;
     padding:8px 0;
-    font-size:clamp(12px, 3.65vw, 15px);
+    font-size:clamp(14px, 4vw, 16px);
     line-height:1.12;
     letter-spacing:-.025em;
-    white-space:normal;
+    white-space:nowrap;
   }
 
   .ref-header .ref-header__brand > span:last-child {
@@ -741,15 +741,15 @@ button { -webkit-tap-highlight-color:transparent; }
   .ref-header .ref-header__mobile-toggle {
     position:relative;
     z-index:5;
-    flex:0 0 42px;
-    width:42px;
+    flex:0 0 36px;
+    width:36px;
     height:42px;
     display:grid;
     place-items:center;
     padding:0;
-    border:1px solid rgba(255,255,255,.42);
-    border-radius:50%;
-    background:#080808;
+    border:0;
+    border-radius:0;
+    background:transparent;
     color:#fff;
     cursor:pointer;
     -webkit-tap-highlight-color:transparent;
@@ -834,7 +834,12 @@ button { -webkit-tap-highlight-color:transparent; }
     padding-right:10px;
   }
   .ref-header .ref-header__brand {
-    font-size:clamp(11px, 3.45vw, 12.5px);
+    font-size:clamp(13px, 3.9vw, 14px);
     gap:5px;
+  }
+
+  .ref-header .ref-header__mobile-toggle {
+    flex-basis:34px;
+    width:34px;
   }
 }
