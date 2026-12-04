@@ -7,6 +7,7 @@ import { ProjectDetail } from './components/public/ProjectDetail';
 import { ContactSection } from './components/public/ContactSection';
 import { EditorialHome } from './components/public/EditorialHome';
 import { ProjectsEditorial } from './components/public/ProjectsEditorial';
+import { CategoryPage } from './components/public/CategoryPage';
 import { portfolioStore } from './services/store';
 import { supabase, isSupabaseConfigured } from './lib/supabase';
 import { Project, Category } from './types/portfolio';
@@ -29,11 +30,14 @@ const parseHash = (hash: string): Route => {
   if (!hash.startsWith('#/')) return { view: 'home', slug: null };
   const [view, ...rest] = hash.slice(2).split('/');
   if (view === 'projeto' && rest[0]) return { view: 'projeto-detail', slug: decodeURIComponent(rest.join('/')) };
+  // #/projetos/identidade-visual → página da pasta
+  if (view === 'projetos' && rest[0]) return { view: 'projetos-categoria', slug: decodeURIComponent(rest[0]) };
   return { view: PUBLIC_VIEWS.includes(view) ? view : 'home', slug: null };
 };
 
 const toHash = ({ view, slug }: Route) => {
   if (view === 'projeto-detail' && slug) return `#/projeto/${encodeURIComponent(slug)}`;
+  if (view === 'projetos-categoria' && slug) return `#/projetos/${encodeURIComponent(slug)}`;
   return view === 'home' ? '#/' : `#/${view}`;
 };
 
@@ -44,7 +48,7 @@ export function PortfolioApp() {
   const [isAdminAuthenticated, setIsAdminAuthenticated] = useState(false);
   const [authLoading, setAuthLoading] = useState(true);
   const [projects, setProjects] = useState<Project[]>([]);
-  const [, setCategories] = useState<Category[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
 
   const currentView = route.view;
@@ -91,8 +95,12 @@ export function PortfolioApp() {
 
   // Título da aba do navegador com o nome do portfólio.
   useEffect(() => {
-    if (currentView !== 'projeto-detail' && settings.portfolio_name) document.title = settings.portfolio_name;
-  }, [settings.portfolio_name, currentView]);
+    if (currentView === 'projeto-detail') return;
+    const folder = currentView === 'projetos-categoria' ? categories.find((c) => c.slug === selectedSlug) : null;
+    if (settings.portfolio_name) {
+      document.title = folder ? `${folder.name} — ${settings.portfolio_name}` : settings.portfolio_name;
+    }
+  }, [settings.portfolio_name, currentView, selectedSlug, categories]);
 
   useEffect(() => {
     if (!isSupabaseConfigured()) {
@@ -135,7 +143,7 @@ export function PortfolioApp() {
 
   const isAdmin = currentView === 'admin';
   const isDetail = currentView === 'projeto-detail' && Boolean(selectedSlug);
-  const headerView = isDetail ? 'projetos' : currentView;
+  const headerView = isDetail || currentView === 'projetos-categoria' ? 'projetos' : currentView;
 
   return (
     <div className={isAdmin ? 'admin-shell' : `reference-site${starsMove ? '' : ' stars-still'}`}>
@@ -155,9 +163,29 @@ export function PortfolioApp() {
             )}
             {currentView === 'sobre' && <AboutSection onNavigateContact={() => handleNavigate('contato')} />}
             {currentView === 'projetos' && (
-              <ProjectsEditorial projects={projects} onSelectProject={(slug) => handleNavigate('projeto-detail', slug)} />
+              <ProjectsEditorial
+                projects={projects}
+                categories={categories}
+                onSelectProject={(slug) => handleNavigate('projeto-detail', slug)}
+                onSelectCategory={(slug) => handleNavigate('projetos-categoria', slug)}
+              />
             )}
-            {isDetail && selectedSlug && <ProjectDetail slug={selectedSlug} onBack={() => handleNavigate('projetos')} />}
+            {currentView === 'projetos-categoria' && selectedSlug && (
+              <CategoryPage
+                slug={selectedSlug}
+                categories={categories}
+                projects={projects}
+                onSelectProject={(slug) => handleNavigate('projeto-detail', slug)}
+                onBack={() => handleNavigate('projetos')}
+              />
+            )}
+            {isDetail && selectedSlug && (
+              <ProjectDetail
+                slug={selectedSlug}
+                onBack={() => handleNavigate('projetos')}
+                onBackToCategory={(categorySlug) => handleNavigate('projetos-categoria', categorySlug)}
+              />
+            )}
             {currentView === 'contato' && <ContactSection />}
             {isAdmin && (
               <ErrorBoundary area="o painel administrativo" onReset={() => handleNavigate('home')} resetLabel="Voltar ao site">
