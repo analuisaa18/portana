@@ -2,11 +2,13 @@ import React, { useState, useEffect } from 'react';
 import { Project, Category, ProjectBlock, BlockType, ProjectStatus } from '../../types/portfolio';
 import { portfolioStore } from '../../services/store';
 import { Button } from '../common/Button';
+import { slugify } from '../../lib/slug';
 import { Toast, ToastMessage } from '../common/Toast';
 import { 
   ArrowLeft, 
   Save, 
   Upload, 
+  Images,
   Plus, 
   Trash2, 
   ArrowUp, 
@@ -37,6 +39,10 @@ interface ProjectEditorProps {
   categories: Category[];
   onBack: () => void;
   onSaved: () => void;
+  /** Pasta pré-selecionada ao criar um projeto novo (null = sem pasta). */
+  defaultCategoryId?: string | null;
+  /** Posição inicial do projeto novo dentro da pasta. */
+  defaultOrder?: number;
 }
 
 export const ProjectEditor: React.FC<ProjectEditorProps> = ({
@@ -44,17 +50,19 @@ export const ProjectEditor: React.FC<ProjectEditorProps> = ({
   categories,
   onBack,
   onSaved,
+  defaultCategoryId,
+  defaultOrder,
 }) => {
   const [formData, setFormData] = useState<Partial<Project>>({
     title: '',
     slug: '',
-    category_id: categories[0]?.id || null,
+    category_id: defaultCategoryId !== undefined ? defaultCategoryId : (categories[0]?.id || null),
     short_description: '',
     cover_image: '',
     year: new Date().getFullYear(),
     status: 'rascunho' as ProjectStatus,
     featured: false,
-    display_order: 1,
+    display_order: defaultOrder ?? 1,
   });
 
   const [blocks, setBlocks] = useState<ProjectBlock[]>([]);
@@ -86,6 +94,7 @@ export const ProjectEditor: React.FC<ProjectEditorProps> = ({
       });
     } catch (err) {
       console.error('Erro no upload da capa:', err);
+      setToast({ id: Date.now().toString(), type: 'error', title: 'Erro no upload', message: err instanceof Error ? err.message : 'Não foi possível enviar a imagem.' });
     } finally {
       setLoading(false);
     }
@@ -129,9 +138,54 @@ export const ProjectEditor: React.FC<ProjectEditorProps> = ({
       });
     } catch (err) {
       console.error('Erro ao enviar mídia do bloco:', err);
+      setToast({ id: Date.now().toString(), type: 'error', title: 'Erro no upload', message: err instanceof Error ? err.message : 'Não foi possível enviar o arquivo.' });
     } finally {
       setLoading(false);
     }
+  };
+
+  const [galleryProgress, setGalleryProgress] = useState<string | null>(null);
+
+  // Envia várias imagens de uma vez; cada uma vira um bloco de imagem da galeria.
+  const handleGalleryUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files: File[] = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (files.length === 0) return;
+
+    setLoading(true);
+    const added: ProjectBlock[] = [];
+    let failed = 0;
+    for (let i = 0; i < files.length; i++) {
+      setGalleryProgress(`Enviando imagem ${i + 1} de ${files.length}…`);
+      try {
+        const url = await portfolioStore.uploadFile(files[i], 'images');
+        added.push({
+          id: `block-${Date.now()}-${i}`,
+          project_id: project?.id || '',
+          type: 'imagem',
+          content: '',
+          media_url: url,
+          alt_text: '',
+          caption: '',
+          transcript: '',
+          display_order: 0,
+        });
+      } catch (err) {
+        failed += 1;
+        console.error('Erro ao enviar imagem da galeria:', err);
+      }
+    }
+    setBlocks((current) => [...current, ...added]);
+    setGalleryProgress(null);
+    setLoading(false);
+    setToast({
+      id: Date.now().toString(),
+      type: failed ? 'error' : 'success',
+      title: failed ? 'Algumas imagens não foram enviadas' : 'Imagens adicionadas',
+      message: failed
+        ? `${added.length} enviada(s), ${failed} com erro. Confira a conexão e tente de novo.`
+        : `${added.length} imagem(ns) na galeria. Clique em "Salvar Projeto" para publicar.`,
+    });
   };
 
   const handleRemoveBlock = (index: number) => {
@@ -156,7 +210,7 @@ export const ProjectEditor: React.FC<ProjectEditorProps> = ({
 
     setLoading(true);
     try {
-      const slug = formData.slug || formData.title.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+      const slug = slugify(formData.slug || '') || slugify(formData.title) || `projeto-${Date.now()}`;
       const savedProj = await portfolioStore.saveProject({
         ...formData,
         slug,
@@ -181,7 +235,7 @@ export const ProjectEditor: React.FC<ProjectEditorProps> = ({
         id: Date.now().toString(),
         type: 'error',
         title: 'Erro ao Salvar',
-        message: 'Ocorreu uma falha ao persistir o projeto.',
+        message: err instanceof Error ? err.message : 'Ocorreu uma falha ao persistir o projeto.',
       });
     } finally {
       setLoading(false);
@@ -378,6 +432,11 @@ export const ProjectEditor: React.FC<ProjectEditorProps> = ({
 
             {/* Add Block Buttons */}
             <div className="flex flex-wrap items-center gap-2">
+              <label className="px-2.5 py-1.5 text-xs font-semibold rounded-[var(--radius-md)] border border-[var(--color-primary)] bg-[var(--color-bg)] hover:bg-black/5 flex items-center gap-1 cursor-pointer">
+                <Images className="w-3.5 h-3.5 text-[var(--color-primary)]" />
+                <span>+ Várias imagens</span>
+                <input type="file" accept="image/*" multiple onChange={handleGalleryUpload} className="hidden" />
+              </label>
               <button
                 type="button"
                 onClick={() => handleAddBlock('texto')}
@@ -424,6 +483,10 @@ export const ProjectEditor: React.FC<ProjectEditorProps> = ({
               </button>
             </div>
           </div>
+
+          {galleryProgress && (
+            <p className="text-xs font-medium text-[var(--color-accent)]" role="status">{galleryProgress}</p>
+          )}
 
           {/* List of Blocks */}
           {blocks.length > 0 ? (
@@ -526,6 +589,13 @@ export const ProjectEditor: React.FC<ProjectEditorProps> = ({
 
                   {block.type === 'imagem' && (
                     <div className="space-y-4">
+                      {block.media_url && (
+                        <img
+                          src={block.media_url}
+                          alt="Pré-visualização da imagem"
+                          className="max-h-48 w-auto max-w-full object-contain rounded-[var(--radius-md)] border border-[var(--color-border)] bg-black/20"
+                        />
+                      )}
                       <div className="space-y-1.5">
                         <label className="block text-xs font-semibold text-[var(--color-text-primary)]">
                           URL da Imagem ou Upload
@@ -540,7 +610,7 @@ export const ProjectEditor: React.FC<ProjectEditorProps> = ({
                           />
                           <label className="px-3 py-2 text-xs font-medium rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] hover:border-[var(--color-primary)] cursor-pointer flex items-center gap-1">
                             <Upload className="w-3.5 h-3.5" />
-                            <span>Upload</span>
+                            <span>{block.media_url ? 'Substituir' : 'Upload'}</span>
                             <input
                               type="file"
                               accept="image/*"
