@@ -262,6 +262,15 @@ export const DEFAULT_CATEGORIES: Category[] = [
   },
 ];
 
+/* As 4 pastas da página PROJETOS. O painel (Gerenciar Projetos) cria estas pastas com um clique
+   e depois tudo — nome, descrição, capa, ordem — é editado pelo próprio painel. */
+export const DEFAULT_PROJECT_FOLDERS: Array<Pick<Category, 'name' | 'slug' | 'description'>> = [
+  { name: 'Identidade Visual', slug: 'identidade-visual', description: 'Marcas, logotipos e sistemas de identidade.' },
+  { name: 'Projetos Gráficos', slug: 'projetos-graficos', description: 'Cartazes, editoriais, embalagens e peças impressas.' },
+  { name: 'Interfaces', slug: 'interfaces', description: 'Sites, aplicativos e experiências digitais.' },
+  { name: 'Desenhos e Pinturas', slug: 'desenhos-e-pinturas', description: 'Ilustrações, desenhos e pinturas autorais.' },
+];
+
 export const DEFAULT_PROJECTS: Project[] = [
   {
     id: 'proj-1',
