@@ -205,3 +205,10 @@ USING (bucket_id = 'portfolio-media' AND auth.role() = 'authenticated');
 -- Migração para permitir blocos interativos p5.js em instalações existentes.
 ALTER TABLE public.project_blocks DROP CONSTRAINT IF EXISTS project_blocks_type_check;
 ALTER TABLE public.project_blocks ADD CONSTRAINT project_blocks_type_check CHECK (type IN ('texto', 'imagem', 'video', 'audio', 'p5'));
+
+-- ==============================================================================
+-- PASTAS DE PROJETOS (capas personalizáveis + ativar/desativar)
+-- Seguro para rodar mais de uma vez. Veja também supabase/migrations/.
+-- ==============================================================================
+ALTER TABLE public.categories ADD COLUMN IF NOT EXISTS cover_image TEXT DEFAULT '';
+ALTER TABLE public.categories ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT true;
