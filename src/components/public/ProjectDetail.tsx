@@ -15,13 +15,19 @@ import { InteractiveStars } from '../common/InteractiveStars';
 interface ProjectDetailProps {
   slug: string;
   onBack: () => void;
+  /** Se informado, o botão "voltar" leva à pasta do projeto em vez da lista de pastas. */
+  onBackToCategory?: (categorySlug: string) => void;
 }
 
-export const ProjectDetail: React.FC<ProjectDetailProps> = ({ slug, onBack }) => {
+export const ProjectDetail: React.FC<ProjectDetailProps> = ({ slug, onBack, onBackToCategory }) => {
   const [project, setProject] = useState<Project | null>(null);
   const [blocks, setBlocks] = useState<ProjectBlock[]>([]);
   const [loading, setLoading] = useState(true);
   const { text } = useSiteContent();
+  const folderSlug = project?.category?.slug;
+  const folderName = project?.category?.name;
+  const goBack = () => (folderSlug && onBackToCategory ? onBackToCategory(folderSlug) : onBack());
+  const backLabel = folderSlug && onBackToCategory && folderName ? `Voltar para ${folderName}` : text.detailBack;
 
   useEffect(() => {
     let active = true;
@@ -63,8 +69,8 @@ export const ProjectDetail: React.FC<ProjectDetailProps> = ({ slug, onBack }) =>
           </div>
         ) : (
           <article>
-            <button type="button" className="ref-detail__back" onClick={onBack}>
-              <ArrowLeft size={14} aria-hidden="true" /> {text.detailBack}
+            <button type="button" className="ref-detail__back" onClick={goBack}>
+              <ArrowLeft size={14} aria-hidden="true" /> {backLabel}
             </button>
 
             <header className="ref-detail__header">
@@ -121,8 +127,8 @@ export const ProjectDetail: React.FC<ProjectDetailProps> = ({ slug, onBack }) =>
             </div>
 
             <footer className="ref-detail__footer">
-              <button type="button" className="ref-detail__back" onClick={onBack}>
-                <ArrowLeft size={14} aria-hidden="true" /> Ver todos os projetos
+              <button type="button" className="ref-detail__back" onClick={goBack}>
+                <ArrowLeft size={14} aria-hidden="true" /> {folderSlug && onBackToCategory && folderName ? backLabel : 'Ver todos os projetos'}
               </button>
             </footer>
           </article>
