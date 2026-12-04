@@ -319,6 +319,10 @@ export interface Category {
   slug: string;
   description: string;
   display_order: number;
+  /** URL da capa personalizada da pasta (Supabase Storage). Vazio = capa padrão desenhada pelo site. */
+  cover_image?: string;
+  /** false = a pasta some do site público (os projetos continuam salvos). Ausente = ativa. */
+  is_active?: boolean;
   created_at?: string;
 }
 
