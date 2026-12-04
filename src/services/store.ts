@@ -9,8 +9,10 @@ import {
   DEFAULT_PORTFOLIO_SETTINGS,
   DEFAULT_CATEGORIES,
   DEFAULT_PROJECTS,
+  DEFAULT_PROJECT_FOLDERS,
 } from './defaultData';
 import { normalizePortfolioSettings, normalizeThemeConfig } from './normalizers';
+import { slugify } from '../lib/slug';
 
 const LOCAL_STORAGE_KEYS = {
   SETTINGS: 'portfolio_autoral_settings',
@@ -82,6 +84,37 @@ const isMissingGithubUsernameColumn = (error: any) => {
     error?.code === 'PGRST204' ||
     error?.code === '42703'
   );
+};
+
+const isMissingCategoryColumn = (error: any) => {
+  const message = String(error?.message || '').toLowerCase();
+  return (message.includes('cover_image') || message.includes('is_active')) && (
+    message.includes('column') ||
+    message.includes('schema cache') ||
+    error?.code === 'PGRST204' ||
+    error?.code === '42703'
+  );
+};
+
+const MIGRATION_HINT =
+  'O banco ainda não tem as colunas das pastas (cover_image / is_active). ' +
+  'Rode o arquivo supabase/migrations/20261204_pastas_de_projetos.sql no SQL Editor do Supabase e tente de novo.';
+
+const normalizeCategory = (row: any): Category => ({
+  ...row,
+  description: row?.description ?? '',
+  cover_image: row?.cover_image ?? '',
+  is_active: row?.is_active !== false,
+});
+
+/** Extrai o caminho de um arquivo do nosso bucket a partir da URL pública. */
+const storagePathFromUrl = (url?: string | null): string | null => {
+  if (!url) return null;
+  const marker = '/storage/v1/object/public/portfolio-media/';
+  const idx = url.indexOf(marker);
+  if (idx < 0) return null;
+  const path = decodeURIComponent(url.slice(idx + marker.length).split('?')[0]);
+  return path || null;
 };
 
 const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -368,71 +401,147 @@ export const portfolioStore = {
       .order('display_order', { ascending: true });
 
     if (error) throw new Error(`Erro ao carregar categorias do Supabase: ${error.message}`);
-    return data || [];
+    return (data || []).map(normalizeCategory);
   },
 
   async saveCategory(category: Partial<Category>): Promise<Category> {
     const ownerId = await requireAuthenticatedOwner();
-    const payload = {
-      name: category.name?.trim() || 'Nova Categoria',
-      slug: category.slug?.trim() || `nova-categoria-${Date.now()}`,
+    const name = category.name?.trim() || 'Nova Pasta';
+    const payload: Record<string, unknown> = {
+      name,
+      slug: slugify(category.slug?.trim() || '') || slugify(name) || `pasta-${Date.now()}`,
       description: category.description ?? '',
       display_order: category.display_order ?? 0,
+    };
+    // Só enviamos as colunas novas quando elas foram informadas — assim a tela antiga de
+    // categorias nunca apaga a capa de uma pasta sem querer.
+    if (category.cover_image !== undefined) payload.cover_image = category.cover_image || '';
+    if (category.is_active !== undefined) payload.is_active = category.is_active;
+    const slug = payload.slug as string;
+
+    // Duas pastas com o mesmo endereço (/projetos/<slug>) se confundiriam.
+    const { data: sameSlug, error: slugError } = await supabase
+      .from('categories')
+      .select('id')
+      .eq('owner_id', ownerId)
+      .eq('slug', slug);
+    if (slugError) throw new Error(`Erro ao verificar pasta: ${slugError.message}`);
+    if (isUuid(category.id) && (sameSlug || []).some((row: any) => row.id !== category.id)) {
+      throw new Error(`Já existe uma pasta com o endereço "${slug}". Escolha outro nome ou endereço.`);
+    }
+
+    const needsNewColumns =
+      (typeof payload.cover_image === 'string' && payload.cover_image !== '') || payload.is_active === false;
+    const withoutNewColumns = (p: Record<string, unknown>) => {
+      const { cover_image: _c, is_active: _a, ...rest } = p;
+      return rest;
+    };
+
+    // Executa uma gravação; se o banco ainda não tem as colunas novas, tenta sem elas
+    // (a menos que a gravação dependa delas, caso em que explica o que falta).
+    const run = async (build: (p: Record<string, unknown>) => PromiseLike<{ data: any; error: any }>) => {
+      let { data, error } = await build(payload);
+      if (error && isMissingCategoryColumn(error)) {
+        if (needsNewColumns) throw new Error(MIGRATION_HINT);
+        ({ data, error } = await build(withoutNewColumns(payload)));
+      }
+      return { data, error };
     };
 
     let saved: any = null;
 
     if (isUuid(category.id)) {
-      const { data, error } = await supabase
-        .from('categories')
-        .update(payload)
-        .eq('id', category.id)
-        .eq('owner_id', ownerId)
-        .select('*')
-        .maybeSingle();
-      if (error) throw new Error(`Erro ao atualizar categoria: ${error.message}`);
+      const { data, error } = await run((p) =>
+        supabase.from('categories').update(p).eq('id', category.id!).eq('owner_id', ownerId).select('*').maybeSingle());
+      if (error) throw new Error(`Erro ao atualizar pasta: ${error.message}`);
       saved = data;
     }
 
     if (!saved) {
-      const { data: existing, error: lookupError } = await supabase
-        .from('categories')
-        .select('*')
-        .eq('owner_id', ownerId)
-        .eq('slug', payload.slug)
-        .limit(1)
-        .maybeSingle();
-      if (lookupError) throw new Error(`Erro ao verificar categoria: ${lookupError.message}`);
-
+      const existing = (sameSlug || [])[0];
       if (existing) {
-        const { data, error } = await supabase
-          .from('categories')
-          .update(payload)
-          .eq('id', existing.id)
-          .eq('owner_id', ownerId)
-          .select('*')
-          .single();
-        if (error) throw new Error(`Erro ao atualizar categoria: ${error.message}`);
+        const { data, error } = await run((p) =>
+          supabase.from('categories').update(p).eq('id', existing.id).eq('owner_id', ownerId).select('*').single());
+        if (error) throw new Error(`Erro ao atualizar pasta: ${error.message}`);
         saved = data;
       } else {
-        const { data, error } = await supabase
-          .from('categories')
-          .insert([{ ...payload, owner_id: ownerId }])
-          .select('*')
-          .single();
-        if (error) throw new Error(`Erro ao criar categoria: ${error.message}`);
+        const { data, error } = await run((p) =>
+          supabase.from('categories').insert([{ ...p, owner_id: ownerId }]).select('*').single());
+        if (error) throw new Error(`Erro ao criar pasta: ${error.message}`);
         saved = data;
       }
     }
 
     writeLocalBackup(LOCAL_STORAGE_KEYS.CATEGORIES, await this.getCategories());
     emitDataChanged('categories');
-    return saved as Category;
+    return normalizeCategory(saved);
+  },
+
+  /** Cria as 4 pastas do portfólio que ainda não existirem (identificadas pelo endereço). Seguro repetir. */
+  async ensureDefaultFolders(): Promise<number> {
+    await requireAuthenticatedOwner();
+    const existing = await this.getCategories();
+    const taken = new Set(existing.map((c) => c.slug));
+    let created = 0;
+    let order = existing.reduce((max, c) => Math.max(max, c.display_order || 0), 0);
+    for (const folder of DEFAULT_PROJECT_FOLDERS) {
+      if (taken.has(folder.slug)) continue;
+      order += 1;
+      await this.saveCategory({ ...folder, display_order: order, is_active: true });
+      created += 1;
+    }
+    return created;
+  },
+
+  /** Grava a nova ordem (a posição na lista vira display_order 1, 2, 3…). */
+  async reorderCategories(idsInOrder: string[]): Promise<void> {
+    const ownerId = await requireAuthenticatedOwner();
+    const results = await Promise.all(
+      idsInOrder.filter(isUuid).map((id, index) =>
+        supabase.from('categories').update({ display_order: index + 1 }).eq('id', id).eq('owner_id', ownerId)),
+    );
+    const failed = results.find((r) => r.error);
+    if (failed?.error) throw new Error(`Erro ao reordenar pastas: ${failed.error.message}`);
+    writeLocalBackup(LOCAL_STORAGE_KEYS.CATEGORIES, await this.getCategories());
+    emitDataChanged('categories');
+  },
+
+  async reorderProjects(idsInOrder: string[]): Promise<void> {
+    const ownerId = await requireAuthenticatedOwner();
+    const results = await Promise.all(
+      idsInOrder.filter(isUuid).map((id, index) =>
+        supabase.from('projects').update({ display_order: index + 1 }).eq('id', id).eq('owner_id', ownerId)),
+    );
+    const failed = results.find((r) => r.error);
+    if (failed?.error) throw new Error(`Erro ao reordenar projetos: ${failed.error.message}`);
+    writeLocalBackup(LOCAL_STORAGE_KEYS.PROJECTS, await this.getProjects(true));
+    emitDataChanged('projects');
+  },
+
+  /** Apaga do Storage um arquivo que foi substituído/removido. Nunca falha: é só limpeza. */
+  async removeFileByUrl(url?: string | null): Promise<void> {
+    const path = storagePathFromUrl(url);
+    if (!path) return;
+    try {
+      const ownerId = await getSessionUserId();
+      if (!ownerId || !path.startsWith(`${ownerId}/`)) return;
+      const { error } = await supabase.storage.from('portfolio-media').remove([path]);
+      if (error) console.warn('Não foi possível limpar o arquivo antigo do Storage:', error.message);
+    } catch (err) {
+      console.warn('Não foi possível limpar o arquivo antigo do Storage:', err);
+    }
   },
 
   async deleteCategory(id: string): Promise<void> {
     const ownerId = await requireAuthenticatedOwner();
     if (!isUuid(id)) return;
+
+    const { data: current } = await supabase
+      .from('categories')
+      .select('cover_image')
+      .eq('id', id)
+      .eq('owner_id', ownerId)
+      .maybeSingle();
 
     const { error } = await supabase
       .from('categories')
@@ -440,6 +549,7 @@ export const portfolioStore = {
       .eq('id', id)
       .eq('owner_id', ownerId);
     if (error) throw new Error(`Erro ao excluir categoria: ${error.message}`);
+    await this.removeFileByUrl((current as any)?.cover_image);
 
     writeLocalBackup(LOCAL_STORAGE_KEYS.CATEGORIES, await this.getCategories());
     emitDataChanged('categories');
