@@ -12,12 +12,15 @@ interface ProjectListProps {
   projects: Project[];
   categories: Category[];
   onRefresh: () => void;
+  /** Quando informado, a lista mostra só os projetos desta pasta (null = projetos sem pasta). */
+  scope?: { categoryId: string | null; title?: string };
 }
 
 export const ProjectList: React.FC<ProjectListProps> = ({
   projects,
   categories,
   onRefresh,
+  scope,
 }) => {
   const [editingProject, setEditingProject] = useState<Project | null>(null);
   const [isCreatingNew, setIsCreatingNew] = useState(false);
@@ -25,9 +28,14 @@ export const ProjectList: React.FC<ProjectListProps> = ({
   const [filterCategory, setFilterCategory] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
-  const filteredProjects = filterCategory
-    ? projects.filter((p) => p.category_id === filterCategory)
-    : projects;
+  const filteredProjects = (scope
+    ? projects.filter((p) => (p.category_id || null) === scope.categoryId)
+    : filterCategory
+      ? projects.filter((p) => p.category_id === filterCategory)
+      : projects
+  )
+    .slice()
+    .sort((a, b) => (a.display_order || 0) - (b.display_order || 0));
 
   const handleDelete = async () => {
     if (!deleteTargetId) return;
@@ -43,6 +51,8 @@ export const ProjectList: React.FC<ProjectListProps> = ({
       onRefresh();
     } catch (err) {
       console.error('Erro ao excluir projeto:', err);
+      setDeleteTargetId(null);
+      setToast({ id: Date.now().toString(), type: 'error', title: 'Erro ao excluir', message: err instanceof Error ? err.message : 'Não foi possível excluir o projeto.' });
     }
   };
 
@@ -64,17 +74,35 @@ export const ProjectList: React.FC<ProjectListProps> = ({
   };
 
   const handleMoveOrder = async (index: number, direction: 'up' | 'down') => {
-    const sorted = [...projects].sort((a, b) => a.display_order - b.display_order);
     const targetIdx = direction === 'up' ? index - 1 : index + 1;
-    if (targetIdx < 0 || targetIdx >= sorted.length) return;
+    if (targetIdx < 0 || targetIdx >= filteredProjects.length) return;
+    const ids = filteredProjects.map((p) => p.id);
+    [ids[index], ids[targetIdx]] = [ids[targetIdx], ids[index]];
+    try {
+      await portfolioStore.reorderProjects(ids);
+      onRefresh();
+    } catch (err) {
+      console.error('Erro ao reordenar projetos:', err);
+      setToast({ id: Date.now().toString(), type: 'error', title: 'Erro ao reordenar', message: err instanceof Error ? err.message : 'Tente novamente.' });
+    }
+  };
 
-    const tempOrder = sorted[index].display_order;
-    sorted[index].display_order = sorted[targetIdx].display_order;
-    sorted[targetIdx].display_order = tempOrder;
-
-    await portfolioStore.saveProject(sorted[index]);
-    await portfolioStore.saveProject(sorted[targetIdx]);
-    onRefresh();
+  const handleMoveToCategory = async (proj: Project, categoryId: string) => {
+    const target = categoryId || null;
+    if ((proj.category_id || null) === target) return;
+    try {
+      // vai para o fim da pasta de destino
+      const lastOrder = projects
+        .filter((p) => (p.category_id || null) === target)
+        .reduce((max, p) => Math.max(max, p.display_order || 0), 0);
+      await portfolioStore.saveProject({ id: proj.id, category_id: target, display_order: lastOrder + 1 });
+      const name = categories.find((c) => c.id === target)?.name || 'Sem pasta';
+      setToast({ id: Date.now().toString(), type: 'success', title: 'Projeto movido', message: `"${proj.title}" agora está em ${name}.` });
+      onRefresh();
+    } catch (err) {
+      console.error('Erro ao mover projeto:', err);
+      setToast({ id: Date.now().toString(), type: 'error', title: 'Erro ao mover', message: err instanceof Error ? err.message : 'Tente novamente.' });
+    }
   };
 
   if (isCreatingNew || editingProject) {
@@ -82,6 +110,8 @@ export const ProjectList: React.FC<ProjectListProps> = ({
       <ProjectEditor
         project={editingProject}
         categories={categories}
+        defaultCategoryId={scope ? scope.categoryId : undefined}
+        defaultOrder={projects.filter((p) => (p.category_id || null) === (scope ? scope.categoryId : null)).reduce((m, p) => Math.max(m, p.display_order || 0), 0) + 1}
         onBack={() => {
           setIsCreatingNew(false);
           setEditingProject(null);
@@ -103,7 +133,7 @@ export const ProjectList: React.FC<ProjectListProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[var(--color-border)] pb-4">
         <div>
           <h2 className="text-xl font-bold text-[var(--color-text-primary)]">
-            Acervo de Projetos
+            {scope?.title || 'Acervo de Projetos'}
           </h2>
           <p className="text-xs text-[var(--color-text-secondary)]">
             Cadastre, edite rascunhos, defina destaques e reordene os trabalhos do seu portfólio.
@@ -120,6 +150,7 @@ export const ProjectList: React.FC<ProjectListProps> = ({
       </div>
 
       {/* Filter Bar */}
+      {!scope && (
       <div className="flex items-center gap-2 overflow-x-auto pb-2">
         <button
           onClick={() => setFilterCategory(null)}
@@ -145,13 +176,13 @@ export const ProjectList: React.FC<ProjectListProps> = ({
           </button>
         ))}
       </div>
+      )}
 
       {/* Projects List */}
       <div className="rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-surface)] shadow-xs overflow-hidden">
         {filteredProjects.length > 0 ? (
           <div className="divide-y divide-[var(--color-border)]">
             {filteredProjects
-              .sort((a, b) => a.display_order - b.display_order)
               .map((proj, idx) => (
                 <div
                   key={proj.id}
@@ -244,6 +275,19 @@ export const ProjectList: React.FC<ProjectListProps> = ({
                       </button>
                     </div>
 
+                    <select
+                      aria-label={`Mover "${proj.title}" para outra pasta`}
+                      value={proj.category_id || ''}
+                      onChange={(e) => handleMoveToCategory(proj, e.target.value)}
+                      className="max-w-[150px] px-2 py-1.5 text-xs rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-primary)] cursor-pointer"
+                      title="Mover para outra pasta"
+                    >
+                      <option value="">Sem pasta</option>
+                      {categories.map((c) => (
+                        <option key={c.id} value={c.id}>{c.name}</option>
+                      ))}
+                    </select>
+
                     <button
                       type="button"
                       onClick={() => setEditingProject(proj)}
@@ -267,7 +311,7 @@ export const ProjectList: React.FC<ProjectListProps> = ({
           </div>
         ) : (
           <div className="p-8 text-center text-sm text-[var(--color-text-secondary)]">
-            Nenhum projeto encontrado. Clique em "Novo Projeto" para começar a estruturar seu acervo.
+            Nenhum projeto aqui ainda. Clique em "Novo Projeto" para começar.
           </div>
         )}
       </div>
