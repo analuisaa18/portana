@@ -4,7 +4,7 @@ import { Project, Category } from '../../types/portfolio';
 import { SupabaseStatusCard } from './SupabaseStatusCard';
 import { SettingsEditor } from './SettingsEditor';
 import { CategoryManager } from './CategoryManager';
-import { ProjectList } from './ProjectList';
+import { FolderManager } from './FolderManager';
 import { AppearanceEditor } from './AppearanceEditor';
 import { HeaderEditor } from './HeaderEditor';
 import { VisualEditor } from './VisualEditor';
@@ -74,7 +74,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     { id: 'content', label: 'Conteúdo do Site', icon: <FileText className="w-4 h-4" /> },
     { id: 'p5', label: 'Interações p5.js', icon: <Sparkles className="w-4 h-4" /> },
     { id: 'projects', label: 'Gerenciar Projetos', icon: <FolderGit2 className="w-4 h-4" /> },
-    { id: 'categories', label: 'Categorias', icon: <Layers className="w-4 h-4" /> },
     { id: 'github', label: 'Integração GitHub', icon: <Github className="w-4 h-4 text-[var(--color-accent)]" /> },
     { id: 'settings', label: 'Perfil & Sobre', icon: <UserCheck className="w-4 h-4" /> },
     { id: 'visual', label: 'Editor Visual', icon: <Wand2 className="w-4 h-4" /> },
@@ -188,7 +187,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <FolderGit2 className="w-8 h-8 text-[var(--color-accent)] group-hover:scale-110 transition-transform" />
               <h3 className="text-lg font-bold text-[var(--color-text-primary)]">Gerenciar Projetos</h3>
               <p className="text-xs text-[var(--color-text-secondary)] leading-relaxed">
-                Cadastre novos projetos, altere status de publicação, defina imagens de capa e monte a sequência de blocos.
+                Abra uma pasta para cadastrar projetos, enviar imagens, reordenar e mover entre categorias.
               </p>
             </button>
 
@@ -204,13 +203,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </button>
 
             <button
-              onClick={() => setActiveTab('categories')}
+              onClick={() => setActiveTab('projects')}
               className="p-6 rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-surface)] hover:border-[var(--color-primary)] transition-all text-left space-y-3 shadow-xs cursor-pointer group"
             >
               <Layers className="w-8 h-8 text-[var(--color-primary)] group-hover:scale-110 transition-transform" />
-              <h3 className="text-lg font-bold text-[var(--color-text-primary)]">Gerenciar Categorias</h3>
+              <h3 className="text-lg font-bold text-[var(--color-text-primary)]">Pastas e Capas</h3>
               <p className="text-xs text-[var(--color-text-secondary)] leading-relaxed">
-                Crie e ordene categorias personalizadas para agrupar e filtrar seus trabalhos no acervo autoral.
+                Troque as capas das pastas da página Projetos, ative, desative e reordene as categorias.
               </p>
             </button>
 
@@ -233,7 +232,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       {activeTab === 'p5' && <P5Manager />}
 
       {activeTab === 'projects' && (
-        <ProjectList
+        <FolderManager
           projects={projects}
           categories={categories}
           onRefresh={refreshData}
