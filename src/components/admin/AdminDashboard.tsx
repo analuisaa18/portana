@@ -47,19 +47,39 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [projects, setProjects] = useState<Project[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
+  // Carrega projetos e categorias de forma independente. Uma falha na consulta
+  // de projetos não deve impedir que as pastas sejam exibidas no painel.
   const refreshData = async () => {
     setLoading(true);
-    try {
-      const projData = await portfolioStore.getProjects(true);
-      const catData = await portfolioStore.getCategories();
-      setProjects(projData);
-      setCategories(catData);
-    } catch (err) {
-      console.error('Erro ao recarregar dados do dashboard:', err);
-    } finally {
-      setLoading(false);
+    const errors: string[] = [];
+
+    const [projectsResult, categoriesResult] = await Promise.allSettled([
+      portfolioStore.getProjects(true),
+      portfolioStore.getCategories(),
+    ]);
+
+    if (projectsResult.status === 'fulfilled') {
+      setProjects(projectsResult.value);
+    } else {
+      console.error('Erro ao carregar projetos do dashboard:', projectsResult.reason);
+      errors.push(
+        `Projetos: ${projectsResult.reason instanceof Error ? projectsResult.reason.message : 'não foi possível carregar.'}`,
+      );
     }
+
+    if (categoriesResult.status === 'fulfilled') {
+      setCategories(categoriesResult.value);
+    } else {
+      console.error('Erro ao carregar pastas do dashboard:', categoriesResult.reason);
+      errors.push(
+        `Pastas: ${categoriesResult.reason instanceof Error ? categoriesResult.reason.message : 'não foi possível carregar.'}`,
+      );
+    }
+
+    setLoadError(errors.length ? errors.join(' | ') : null);
+    setLoading(false);
   };
 
   useEffect(() => {
@@ -117,6 +137,29 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
       {/* Supabase Connection Status Widget */}
       <SupabaseStatusCard />
+
+      {loadError && (
+        <div
+          role="alert"
+          className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-[var(--radius-lg)] border border-[var(--color-error)]/40 bg-[var(--color-error)]/10 p-4 text-sm"
+        >
+          <div>
+            <p className="font-bold text-[var(--color-error)]">Alguns dados não foram carregados</p>
+            <p className="mt-1 text-[var(--color-text-primary)]">{loadError}</p>
+            <p className="mt-1 text-xs text-[var(--color-text-secondary)]">
+              As consultas de pastas e projetos são independentes. Uma falha em uma delas não deve ocultar os dados da outra.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={refreshData}
+            disabled={loading}
+            className="shrink-0 rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 py-2 text-xs font-semibold text-[var(--color-text-primary)] disabled:opacity-50"
+          >
+            {loading ? 'Carregando…' : 'Tentar novamente'}
+          </button>
+        </div>
+      )}
 
       {/* Navigation Tabs */}
       <nav className="flex items-center gap-2 border-b border-[var(--color-border)] overflow-x-auto pb-1" aria-label="Abas do painel administrativo">
