@@ -782,7 +782,10 @@ export const portfolioStore = {
 
     if (!snapshot.hasCustomData) return result;
 
-    if (snapshot.settings && !isLegacyAiDefaultSettings(snapshot.settings)) {
+    // Nunca substitui configurações remotas existentes: a recuperação só cria
+    // a linha quando a conta ainda não possui uma. Isso preserva o estado atual.
+    const currentSettings = await getLatestSettingsRowForOwner(ownerId);
+    if (!currentSettings && snapshot.settings && !isLegacyAiDefaultSettings(snapshot.settings)) {
       await this.updateSettings({
         ...snapshot.settings,
         id: undefined,
@@ -792,42 +795,56 @@ export const portfolioStore = {
       result.settingsRecovered = true;
     }
 
+    const remoteCategories = await this.getCategories();
+    const remoteCategoryBySlug = new Map<string, Category>(remoteCategories.map((category) => [category.slug, category]));
+    const categoryIdMap = new Map<string, string>();
     const projectsToRecover = snapshot.projects.filter((project) => !isExactDefaultProject(project));
     const referencedLegacyCategoryIds = new Set(
       projectsToRecover.map((project) => project.category_id).filter((id): id is string => Boolean(id)),
     );
 
-    const remoteCategories = await this.getCategories();
-    const remoteCategoryBySlug = new Map<string, Category>(remoteCategories.map((category) => [category.slug, category] as [string, Category]));
-    const categoryIdMap = new Map<string, string>();
-
     for (const category of snapshot.categories) {
       const existing = remoteCategoryBySlug.get(category.slug);
-
-      // Categorias demonstrativas intocadas nunca substituem uma categoria que já
-      // esteja no Supabase. Só são criadas se um projeto autoral recuperado depender
-      // delas e ainda não houver correspondente remoto.
-      if (isExactDefaultCategory(category)) {
-        if (existing) {
-          categoryIdMap.set(category.id, existing.id);
-          continue;
-        }
-        if (!referencedLegacyCategoryIds.has(category.id)) continue;
+      if (existing) {
+        categoryIdMap.set(category.id, existing.id);
+        continue;
       }
+      if (isExactDefaultCategory(category) && !referencedLegacyCategoryIds.has(category.id)) continue;
 
       const saved = await this.saveCategory({
         name: category.name,
         slug: category.slug,
         description: category.description,
         display_order: category.display_order,
+        cover_image: category.cover_image,
+        is_active: category.is_active,
       });
       categoryIdMap.set(category.id, saved.id);
       remoteCategoryBySlug.set(saved.slug, saved);
       result.categoriesRecovered += 1;
     }
 
+    const remoteProjects = await this.getProjects(true);
+    const remoteProjectBySlug = new Map<string, Project>(remoteProjects.map((project) => [project.slug, project]));
     const projectIdMap = new Map<string, string>();
+
     for (const project of projectsToRecover) {
+      const existing = remoteProjectBySlug.get(project.slug);
+      if (existing) {
+        // Projeto existente nunca é sobrescrito. Se ainda não tiver blocos,
+        // permite retomar uma recuperação interrompida sem duplicar conteúdo.
+        projectIdMap.set(project.id, existing.id);
+        const legacyBlocks = snapshot.blocks[project.id] || [];
+        if (legacyBlocks.length) {
+          const remoteBlocks = await this.getProjectBlocks(existing.id);
+          if (remoteBlocks.length === 0) {
+            await this.saveBlocks(existing.id, legacyBlocks);
+            result.blocksRecovered += legacyBlocks.length;
+          }
+        }
+        continue;
+      }
+
       const saved = await this.saveProject({
         category_id: project.category_id ? (categoryIdMap.get(project.category_id) || null) : null,
         title: project.title,
@@ -840,16 +857,17 @@ export const portfolioStore = {
         display_order: project.display_order,
       });
       projectIdMap.set(project.id, saved.id);
+      remoteProjectBySlug.set(saved.slug, saved);
       result.projectsRecovered += 1;
+
+      const legacyBlocks = snapshot.blocks[project.id] || [];
+      if (legacyBlocks.length) {
+        await this.saveBlocks(saved.id, legacyBlocks);
+        result.blocksRecovered += legacyBlocks.length;
+      }
     }
 
-    for (const [legacyProjectId, legacyBlocks] of Object.entries(snapshot.blocks) as Array<[string, ProjectBlock[]]>) {
-      const newProjectId = projectIdMap.get(legacyProjectId);
-      if (!newProjectId || !legacyBlocks?.length) continue;
-      await this.saveBlocks(newProjectId, legacyBlocks);
-      result.blocksRecovered += legacyBlocks.length;
-    }
-
+    // Só marca a recuperação como concluída após todas as gravações terem sucesso.
     writeLocalBackup(LOCAL_STORAGE_KEYS.RECOVERY_DONE, true);
     emitDataChanged('legacy-recovery');
     return result;
