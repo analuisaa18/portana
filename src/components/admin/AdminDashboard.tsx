@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { portfolioStore } from '../../services/store';
+import { portfolioStore, LegacyRecoveryResult } from '../../services/store';
 import { Project, Category } from '../../types/portfolio';
 import { SupabaseStatusCard } from './SupabaseStatusCard';
 import { SettingsEditor } from './SettingsEditor';
@@ -48,6 +48,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [recovering, setRecovering] = useState(false);
+  const [recoveryMessage, setRecoveryMessage] = useState<string | null>(null);
+  const [recoveryError, setRecoveryError] = useState<string | null>(null);
 
   // Carrega projetos e categorias de forma independente. Uma falha na consulta
   // de projetos não deve impedir que as pastas sejam exibidas no painel.
@@ -85,6 +88,40 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   useEffect(() => {
     refreshData();
   }, []);
+
+  const runLegacyRecovery = async () => {
+    const snapshot = portfolioStore.getLegacyBrowserSnapshot();
+    if (!snapshot.hasCustomData) {
+      setRecoveryMessage('Não foram encontrados dados personalizados antigos neste navegador.');
+      setRecoveryError(null);
+      return;
+    }
+
+    const confirmed = window.confirm(
+      `Encontramos dados locais para recuperar: ${snapshot.categories.length} categorias e ${snapshot.projects.length} projetos.\n\n` +
+      'A recuperação criará apenas registros ausentes e não substituirá configurações, categorias ou projetos que já existam no Supabase. Deseja continuar?'
+    );
+    if (!confirmed) return;
+
+    setRecovering(true);
+    setRecoveryMessage(null);
+    setRecoveryError(null);
+    try {
+      const result: LegacyRecoveryResult = await portfolioStore.migrateLegacyBrowserData();
+      const message = [
+        result.settingsRecovered ? 'configurações recuperadas' : 'configurações preservadas/sem alteração',
+        `${result.categoriesRecovered} pastas adicionadas`,
+        `${result.projectsRecovered} projetos adicionados`,
+        `${result.blocksRecovered} blocos recuperados`,
+      ].join(' • ');
+      setRecoveryMessage(`Sincronização concluída: ${message}.`);
+      await refreshData();
+    } catch (error) {
+      setRecoveryError(error instanceof Error ? error.message : 'Não foi possível concluir a recuperação.');
+    } finally {
+      setRecovering(false);
+    }
+  };
 
   const publishedCount = projects.filter((p) => p.status === 'publicado').length;
   const draftCount = projects.filter((p) => p.status === 'rascunho').length;
@@ -220,6 +257,24 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <p className="text-3xl font-black text-[var(--color-text-primary)]">{categories.length}</p>
             </div>
           </div>
+
+          <section className="rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-surface)] p-6 space-y-3">
+            <div className="flex items-start gap-3">
+              <div className="rounded-lg bg-[var(--color-primary)]/10 p-2 text-[var(--color-primary)]"><Layers className="h-5 w-5" /></div>
+              <div className="min-w-0 flex-1">
+                <h2 className="text-lg font-bold text-[var(--color-text-primary)]">Recuperar dados deste navegador</h2>
+                <p className="mt-1 text-sm text-[var(--color-text-secondary)]">
+                  Envia ao Supabase as personalizações antigas que ainda estão salvas neste navegador. Registros que já existem no banco não serão substituídos.
+                </p>
+              </div>
+            </div>
+            <button type="button" onClick={runLegacyRecovery} disabled={recovering}
+              className="rounded-[var(--radius-md)] bg-[var(--color-primary)] px-4 py-2.5 text-sm font-semibold text-white transition-opacity disabled:cursor-wait disabled:opacity-60">
+              {recovering ? 'Recuperando dados…' : 'Recuperar e sincronizar com Supabase'}
+            </button>
+            {recoveryMessage && <p role="status" className="text-sm text-[var(--color-success)]">{recoveryMessage}</p>}
+            {recoveryError && <p role="alert" className="text-sm text-[var(--color-error)]">Falha na recuperação: {recoveryError}</p>}
+          </section>
 
           {/* Quick Action Cards */}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
