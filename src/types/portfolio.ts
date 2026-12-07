@@ -186,7 +186,16 @@ export interface ThemeHeader {
   mobileBackgroundOpacity?: number;
 }
 
+export interface PaperBackgroundConfig {
+  /** Exibe a camada de papel rasgado no desktop. */
+  desktopEnabled: boolean;
+  /** Exibe a camada de papel rasgado no mobile. */
+  mobileEnabled: boolean;
+}
+
 export interface ThemeConfig {
+  /** Controle independente das camadas de papel rasgado rosa/preto. */
+  paperBackground: PaperBackgroundConfig;
   colors: ThemeColors;
   typography: ThemeTypography;
   radius: ThemeRadius;
