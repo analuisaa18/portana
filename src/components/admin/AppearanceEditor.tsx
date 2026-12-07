@@ -66,6 +66,7 @@ export const AppearanceEditor: React.FC<AppearanceEditorProps> = ({ onSaved }) =
   const [config, setConfig] = useState<ThemeConfig>({
     ...DEFAULT_THEME_CONFIG,
     ...themeConfig,
+    paperBackground: { ...DEFAULT_THEME_CONFIG.paperBackground, ...(themeConfig?.paperBackground || {}) },
     colors: { ...DEFAULT_THEME_CONFIG.colors, ...(themeConfig?.colors || {}) },
     typography: { ...DEFAULT_THEME_CONFIG.typography, ...(themeConfig?.typography || {}) },
     radius: { ...DEFAULT_THEME_CONFIG.radius, ...(themeConfig?.radius || {}) },
@@ -197,6 +198,27 @@ export const AppearanceEditor: React.FC<AppearanceEditorProps> = ({ onSaved }) =
           </div>)}
         </div>
       </div>
+
+      <section className="p-6 rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-surface)] space-y-4 shadow-xs" aria-labelledby="paper-background-controls">
+        <div className="flex items-center gap-2 border-b border-[var(--color-border)] pb-3">
+          <ImageIcon className="w-4 h-4 text-[var(--color-accent)]" />
+          <div>
+            <h3 id="paper-background-controls" className="text-base font-bold">Papel rasgado rosa e preto</h3>
+            <p className="text-xs text-[var(--color-text-secondary)] mt-1">Exiba ou oculte a camada de papel rasgado em todas as páginas, com controles independentes para desktop e mobile.</p>
+          </div>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+          <label className="flex items-center justify-between gap-3 p-4 rounded-[var(--radius-md)] border border-[var(--color-border)] cursor-pointer">
+            <span><strong className="block">Desktop</strong><span className="block mt-1 opacity-70">Todas as páginas em telas maiores</span></span>
+            <input type="checkbox" checked={config.paperBackground.desktopEnabled} onChange={e => setConfig(prev => ({ ...prev, paperBackground: { ...prev.paperBackground, desktopEnabled: e.target.checked } }))} className="h-4 w-4 accent-[var(--color-primary)]" />
+          </label>
+          <label className="flex items-center justify-between gap-3 p-4 rounded-[var(--radius-md)] border border-[var(--color-border)] cursor-pointer">
+            <span><strong className="block">Mobile</strong><span className="block mt-1 opacity-70">Todas as páginas em celulares e telas pequenas</span></span>
+            <input type="checkbox" checked={config.paperBackground.mobileEnabled} onChange={e => setConfig(prev => ({ ...prev, paperBackground: { ...prev.paperBackground, mobileEnabled: e.target.checked } }))} className="h-4 w-4 accent-[var(--color-primary)]" />
+          </label>
+        </div>
+        <p className="text-[11px] text-[var(--color-text-secondary)]">Desmarcar apenas oculta o papel: os arquivos originais não são apagados. Use “Salvar Aparência” no topo para gravar no Supabase.</p>
+      </section>
 
       <div className="p-6 rounded-[var(--radius-xl)] border border-[var(--color-border)] shadow-md space-y-4" style={{ backgroundColor: config.colors.background, color: config.colors.textPrimary, borderRadius: config.radius.xl }}>
         <div className="flex items-center justify-between border-b pb-2" style={{ borderColor: config.colors.border }}><span className="text-xs font-mono uppercase tracking-widest font-semibold" style={{ color: config.colors.accent }}>Pré-visualização</span><Badge variant="outline" size="sm">Live Preview</Badge></div>
