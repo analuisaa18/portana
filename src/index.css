@@ -421,7 +421,7 @@ button { -webkit-tap-highlight-color:transparent; }
   .ref-page--about,
   .ref-page--contact,
   .ref-page--detail {
-    background-image:var(--bg-top-mobile), url('./assets/identity/fundo-01-mobile.png');
+    background-image:var(--bg-top-mobile), url('./assets/identity/fundo-01-mobile-base.png');
   }
 
   /* Home: título → colagem → texto → botão */
@@ -566,7 +566,7 @@ button { -webkit-tap-highlight-color:transparent; }
     min-height:max(100vh, 852px);
     min-height:max(100svh, 852px);
     padding:152px 10% 48px 15%;
-    background-image:var(--bg-top-mobile), url('./assets/identity/fundo-01-mobile.png');
+    background-image:var(--bg-top-mobile), url('./assets/identity/fundo-01-mobile-base.png');
     --bg-top-mobile:url('./assets/identity/fundo-02-preto-desktop.png');
     /* Print de referência: papel preto amassado na escala da tela, com a borda rasgada
        só na margem esquerda; em páginas longas o papel continua para baixo. */
@@ -597,7 +597,7 @@ button { -webkit-tap-highlight-color:transparent; }
   /* ---------- Contato (frame 4) ---------- */
   .ref-page--contact {
     padding:150px 0 56px;
-    background-image:var(--bg-top-mobile), url('./assets/identity/fundo-01-mobile.png');
+    background-image:var(--bg-top-mobile), url('./assets/identity/fundo-01-mobile-base.png');
     --bg-top-mobile:url('./assets/identity/fundo-02-preto-desktop.png');
     /* Print de referência: papel preto amassado na escala da tela, com a borda rasgada
        só na margem esquerda; em páginas longas o papel continua para baixo. */
