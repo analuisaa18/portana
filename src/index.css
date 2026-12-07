@@ -892,3 +892,26 @@ div.ref-folder:hover .ref-folder__art { transform:none; }
   .ref-folder__art, .ref-folder__arrow { transition:none; }
   .ref-folder:hover .ref-folder__art { transform:none; }
 }
+
+
+/* ---------- Controle administrativo das camadas de papel rasgado ----------
+   Desativa somente a primeira camada (papel rosa/preto). A textura-base,
+   o conteúdo, as estrelas, as imagens e os demais elementos permanecem intactos. */
+html.paper-bg-desktop-off .reference-site .ref-page--home,
+html.paper-bg-desktop-off .reference-site .ref-page--projects,
+html.paper-bg-desktop-off .reference-site .ref-page--about,
+html.paper-bg-desktop-off .reference-site .ref-page--contact,
+html.paper-bg-desktop-off .reference-site .ref-page--detail,
+html.paper-bg-desktop-off .reference-site .ref-page--category {
+  --bg-top: none !important;
+}
+@media (max-width: 900px) {
+  html.paper-bg-mobile-off .reference-site .ref-page--home,
+  html.paper-bg-mobile-off .reference-site .ref-page--projects,
+  html.paper-bg-mobile-off .reference-site .ref-page--about,
+  html.paper-bg-mobile-off .reference-site .ref-page--contact,
+  html.paper-bg-mobile-off .reference-site .ref-page--detail,
+  html.paper-bg-mobile-off .reference-site .ref-page--category {
+    --bg-top-mobile: none !important;
+  }
+}
