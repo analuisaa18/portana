@@ -101,6 +101,10 @@ export const ThemeProvider: React.FC<{ children: ReactNode }> = ({ children }) =
   // Apply CSS custom properties dynamically to document head / element
   useEffect(() => {
     const root = document.documentElement;
+    // Controles globais do papel rasgado: classes no <html> permitem aplicar
+    // a preferência a todas as páginas sem alterar a estrutura ou o conteúdo.
+    root.classList.toggle('paper-bg-desktop-off', themeConfig.paperBackground?.desktopEnabled === false);
+    root.classList.toggle('paper-bg-mobile-off', themeConfig.paperBackground?.mobileEnabled === false);
     const colors = themeConfig.colors || DEFAULT_THEME_CONFIG.colors;
     const typography = themeConfig.typography || DEFAULT_THEME_CONFIG.typography;
     const radius = themeConfig.radius || DEFAULT_THEME_CONFIG.radius;
