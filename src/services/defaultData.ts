@@ -67,6 +67,8 @@ export const DEFAULT_SITE_CONTACT: SiteContact = {
 };
 
 export const DEFAULT_THEME_CONFIG: ThemeConfig = {
+  // Mantém a identidade visual atual em todos os dispositivos por padrão.
+  paperBackground: { desktopEnabled: true, mobileEnabled: true },
   colors: {
     background: '#090909',      // Deep pitch black
     surface: '#121212',         // Dark architectural surface
