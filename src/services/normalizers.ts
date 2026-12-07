@@ -89,6 +89,10 @@ export function normalizeThemeConfig(input?: Partial<ThemeConfig> | null): Theme
   return {
     ...DEFAULT_THEME_CONFIG,
     ...source,
+    paperBackground: {
+      ...DEFAULT_THEME_CONFIG.paperBackground,
+      ...(source.paperBackground || {}),
+    },
     colors: {
       ...DEFAULT_THEME_CONFIG.colors,
       ...(source.colors || {}),
