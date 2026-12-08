@@ -304,7 +304,7 @@ button { -webkit-tap-highlight-color:transparent; }
 .ref-star--about-2 { right:4%; bottom:8%; font-size:35px; }
 
 /* ---------- Contato ---------- */
-.ref-page--contact { padding:150px 9% 90px; }
+.ref-page--contact { padding:165px 9% 90px; }
 .ref-contact__heading { text-align:center; width:min(650px,100%); margin:0 auto 42px; }
 .ref-contact__heading p { margin:0; color:#fff; font-size:19px; line-height:1.15; font-weight:900; letter-spacing:.3em; }
 .ref-contact__heading h1 { margin:12px 0 10px; font-family:var(--font-headings); font-size:clamp(30px,3vw,40px); letter-spacing:-.03em; line-height:1; color:#eb82a7; }
@@ -914,4 +914,8 @@ html.paper-bg-desktop-off .reference-site .ref-page--category {
   html.paper-bg-mobile-off .reference-site .ref-page--category {
     --bg-top-mobile: none !important;
   }
+}
+/* Ajuste exclusivo do espaçamento superior da página Contato no desktop */
+@media (min-width: 901px) {
+  .ref-page--contact { padding-top: 220px; }
 }
